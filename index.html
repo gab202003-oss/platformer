@@ -1,0 +1,795 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>GABRIEL - Cube Platformer</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Share+Tech+Mono&display=swap');
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: #0a0a1a;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    height: 100vh;
+    overflow: hidden;
+    font-family: 'Orbitron', monospace;
+  }
+
+  #title {
+    color: #fff;
+    font-size: 1.4rem;
+    font-weight: 900;
+    letter-spacing: 0.3em;
+    margin-bottom: 8px;
+    text-shadow: 0 0 20px #7b2fff, 0 0 40px #7b2fff;
+  }
+
+  #gameWrapper {
+    position: relative;
+    border: 2px solid #7b2fff;
+    box-shadow: 0 0 30px #7b2fff55, inset 0 0 30px #00000066;
+  }
+
+  canvas {
+    display: block;
+    background: #0d0d2b;
+  }
+
+  #hud {
+    background: #080818;
+    border-top: 2px solid #7b2fff;
+    width: 100%;
+    padding: 10px 20px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  #hud-label {
+    color: #7b2fff;
+    font-size: 0.65rem;
+    letter-spacing: 0.2em;
+    margin-right: 10px;
+    font-family: 'Share Tech Mono', monospace;
+  }
+
+  .letter-slot {
+    width: 38px;
+    height: 38px;
+    border: 2px solid #333;
+    border-radius: 4px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.1rem;
+    font-weight: 900;
+    color: #333;
+    transition: all 0.3s ease;
+    font-family: 'Orbitron', monospace;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .letter-slot.collected {
+    border-color: #00ffcc;
+    color: #00ffcc;
+    text-shadow: 0 0 10px #00ffcc;
+    box-shadow: 0 0 15px #00ffcc44;
+    background: #00ffcc11;
+  }
+
+  .letter-slot.collected::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(135deg, transparent 40%, #00ffcc22 100%);
+  }
+
+  #controls {
+    color: #555;
+    font-size: 0.55rem;
+    font-family: 'Share Tech Mono', monospace;
+    margin-left: auto;
+    letter-spacing: 0.1em;
+    text-align: right;
+    line-height: 1.6;
+  }
+
+  #overlay {
+    position: absolute;
+    top: 0; left: 0;
+    width: 100%; height: 100%;
+    background: #0a0a1acc;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 16px;
+    z-index: 10;
+  }
+
+  #overlay h2 {
+    color: #fff;
+    font-size: 2rem;
+    font-weight: 900;
+    letter-spacing: 0.2em;
+    text-shadow: 0 0 30px #7b2fff;
+  }
+
+  #overlay p {
+    color: #aaa;
+    font-size: 0.7rem;
+    font-family: 'Share Tech Mono', monospace;
+    letter-spacing: 0.2em;
+    text-align: center;
+    line-height: 2;
+  }
+
+  #overlay button {
+    background: #7b2fff;
+    border: none;
+    color: #fff;
+    padding: 12px 36px;
+    font-family: 'Orbitron', monospace;
+    font-size: 0.9rem;
+    font-weight: 700;
+    letter-spacing: 0.2em;
+    cursor: pointer;
+    border-radius: 4px;
+    box-shadow: 0 0 20px #7b2fff;
+    transition: all 0.2s;
+  }
+
+  #overlay button:hover {
+    background: #9b4fff;
+    box-shadow: 0 0 30px #9b4fff;
+    transform: scale(1.05);
+  }
+
+  .pulse {
+    animation: pulse 1s ease-in-out infinite;
+  }
+
+  @keyframes pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.5; }
+  }
+</style>
+</head>
+<body>
+
+<div id="title">G A B R I E L</div>
+
+<div id="gameWrapper">
+  <canvas id="gameCanvas" width="800" height="420"></canvas>
+
+  <div id="overlay">
+    <h2>GABRIEL</h2>
+    <p>COLLECT ALL 7 LETTERS TO COMPLETE THE LEVEL<br>
+    LETTERS SPELL: G · A · B · R · I · E · L<br><br>
+    SPACE / UP / CLICK — JUMP (HOLD TO JUMP HIGHER)<br>
+    LEFT / RIGHT — MOVE</p>
+    <button id="startBtn">START</button>
+  </div>
+</div>
+
+<div id="hud">
+  <span id="hud-label">COLLECTED:</span>
+  <div class="letter-slot" id="slot-G">G</div>
+  <div class="letter-slot" id="slot-A">A</div>
+  <div class="letter-slot" id="slot-B">B</div>
+  <div class="letter-slot" id="slot-R">R</div>
+  <div class="letter-slot" id="slot-I">I</div>
+  <div class="letter-slot" id="slot-E">E</div>
+  <div class="letter-slot" id="slot-L">L</div>
+  <div id="controls">SPACE/UP/CLICK — JUMP<br>LEFT/RIGHT — MOVE</div>
+</div>
+
+<script>
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+const W = canvas.width, H = canvas.height;
+
+const LETTERS_TARGET = ['G','A','B','R','I','E','L'];
+let collectedLetters = new Set();
+let gameState = 'menu'; // menu, playing, win, dead
+
+// Physics constants (Geometry Dash inspired but slower)
+const GRAVITY = 0.55;
+const JUMP_FORCE = -11;
+const JUMP_HOLD_BOOST = 0.45;
+const MAX_FALL = 14;
+const PLAYER_SPEED = 4.5;
+const FRICTION = 0.82;
+
+// Camera
+let camX = 0;
+
+// Player
+let player = {
+  x: 60, y: 0, w: 30, h: 30,
+  vx: 0, vy: 0,
+  onGround: false,
+  jumpHeld: false,
+  jumpHeldTime: 0,
+  rotation: 0,
+  rotSpeed: 0,
+  trail: [],
+  dead: false,
+};
+
+// Particles
+let particles = [];
+
+// Level definition
+const TILE = 40;
+
+function buildLevel() {
+  // platforms: {x, y, w, h, color}
+  const platforms = [];
+  const letters = []; // {x, y, letter, collected}
+
+  // Ground sections with gaps
+  // Start ground
+  for(let x = 0; x < 400; x += TILE) platforms.push({x, y: H-TILE, w: TILE, h: TILE, color: '#1a1a4a'});
+  // Gap
+  for(let x = 440; x < 700; x += TILE) platforms.push({x, y: H-TILE, w: TILE, h: TILE, color: '#1a1a4a'});
+  // Gap
+  for(let x = 760; x < 1100; x += TILE) platforms.push({x, y: H-TILE, w: TILE, h: TILE, color: '#1a1a4a'});
+  for(let x = 1160; x < 1400; x += TILE) platforms.push({x, y: H-TILE, w: TILE, h: TILE, color: '#1a1a4a'});
+  for(let x = 1480; x < 1800; x += TILE) platforms.push({x, y: H-TILE, w: TILE, h: TILE, color: '#1a1a4a'});
+  for(let x = 1880; x < 2200; x += TILE) platforms.push({x, y: H-TILE, w: TILE, h: TILE, color: '#1a1a4a'});
+  for(let x = 2280; x < 2600; x += TILE) platforms.push({x, y: H-TILE, w: TILE, h: TILE, color: '#1a1a4a'});
+  for(let x = 2680; x < 3200; x += TILE) platforms.push({x, y: H-TILE, w: TILE, h: TILE, color: '#1a1a4a'});
+
+  // Floating platforms
+  platforms.push({x:200, y:H-180, w:120, h:TILE, color:'#1a2a5a'});
+  platforms.push({x:480, y:H-160, w:120, h:TILE, color:'#1a2a5a'});
+  platforms.push({x:700, y:H-200, w:80, h:TILE, color:'#1a2a5a'});
+  platforms.push({x:850, y:H-250, w:120, h:TILE, color:'#2a1a5a'});
+  platforms.push({x:1020, y:H-180, w:80, h:TILE, color:'#1a2a5a'});
+  platforms.push({x:1150, y:H-140, w:100, h:TILE, color:'#1a2a5a'});
+  platforms.push({x:1300, y:H-220, w:120, h:TILE, color:'#2a1a5a'});
+  platforms.push({x:1480, y:H-170, w:80, h:TILE, color:'#1a2a5a'});
+  platforms.push({x:1600, y:H-240, w:100, h:TILE, color:'#1a2a5a'});
+  platforms.push({x:1760, y:H-190, w:80, h:TILE, color:'#2a1a5a'});
+  platforms.push({x:1900, y:H-270, w:120, h:TILE, color:'#1a2a5a'});
+  platforms.push({x:2050, y:H-200, w:80, h:TILE, color:'#2a1a5a'});
+  platforms.push({x:2200, y:H-160, w:100, h:TILE, color:'#1a2a5a'});
+  platforms.push({x:2350, y:H-230, w:120, h:TILE, color:'#2a1a5a'});
+  platforms.push({x:2520, y:H-190, w:80, h:TILE, color:'#1a2a5a'});
+  platforms.push({x:2700, y:H-250, w:100, h:TILE, color:'#2a1a5a'});
+  platforms.push({x:2880, y:H-200, w:120, h:TILE, color:'#1a2a5a'});
+  platforms.push({x:3000, y:H-150, w:80, h:TILE, color:'#2a1a5a'});
+
+  // End platform (goal)
+  platforms.push({x:3100, y:H-TILE, w:160, h:TILE, color:'#0a3a1a', isEnd:true});
+
+  // Spikes (triangles, just collidable objects - instant death)
+  const spikes = [];
+  spikes.push({x:420, y:H-TILE, size:20});
+  spikes.push({x:440, y:H-TILE, size:20});  // gap spike
+  spikes.push({x:720, y:H-TILE, size:20});
+  spikes.push({x:1120, y:H-TILE, size:20});
+  spikes.push({x:1140, y:H-TILE, size:20});
+  spikes.push({x:1450, y:H-TILE, size:20});
+  spikes.push({x:2240, y:H-TILE, size:20});
+  spikes.push({x:2260, y:H-TILE, size:20});
+  spikes.push({x:2640, y:H-TILE, size:20});
+
+  // Place letters at interesting positions
+  const letterPositions = [
+    {x:250, y:H-220, letter:'G'},
+    {x:890, y:H-295, letter:'A'},
+    {x:520, y:H-205, letter:'B'},
+    {x:1340, y:H-265, letter:'R'},
+    {x:1630, y:H-290, letter:'I'},
+    {x:1940, y:H-315, letter:'E'},
+    {x:2900, y:H-250, letter:'L'},
+  ];
+
+  for(const lp of letterPositions) {
+    letters.push({...lp, collected: false});
+  }
+
+  // End zone
+  const endZone = {x:3100, y:H-TILE*3, w:160, h:TILE*2};
+
+  return {platforms, spikes, letters, endZone};
+}
+
+let level = buildLevel();
+
+function resetPlayer() {
+  player = {
+    x: 60,
+    y: H - TILE - 35,
+    w: 30, h: 30,
+    vx: 0, vy: 0,
+    onGround: false,
+    jumpHeld: false,
+    jumpHeldTime: 0,
+    rotation: 0,
+    rotSpeed: 0,
+    trail: [],
+    dead: false,
+  };
+}
+
+// Input
+const keys = {};
+let jumpPressed = false;
+let jumpHeld = false;
+
+document.addEventListener('keydown', e => {
+  if(['Space','ArrowUp','ArrowLeft','ArrowRight','ArrowDown'].includes(e.code)) e.preventDefault();
+  keys[e.code] = true;
+  if((e.code === 'Space' || e.code === 'ArrowUp') && !jumpPressed) {
+    jumpPressed = true;
+    jumpHeld = true;
+  }
+});
+document.addEventListener('keyup', e => {
+  keys[e.code] = false;
+  if(e.code === 'Space' || e.code === 'ArrowUp') {
+    jumpHeld = false;
+    jumpPressed = false;
+  }
+});
+canvas.addEventListener('mousedown', () => { jumpPressed = true; jumpHeld = true; });
+canvas.addEventListener('mouseup', () => { jumpHeld = false; jumpPressed = false; });
+canvas.addEventListener('touchstart', e => { e.preventDefault(); jumpPressed = true; jumpHeld = true; }, {passive:false});
+canvas.addEventListener('touchend', e => { e.preventDefault(); jumpHeld = false; jumpPressed = false; }, {passive:false});
+
+function spawnParticles(x, y, color, count=8) {
+  for(let i = 0; i < count; i++) {
+    const angle = Math.random() * Math.PI * 2;
+    const speed = 1 + Math.random() * 3;
+    particles.push({
+      x, y,
+      vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * speed - 2,
+      life: 1,
+      decay: 0.04 + Math.random()*0.04,
+      size: 3 + Math.random() * 4,
+      color,
+    });
+  }
+}
+
+function rectRect(a, b) {
+  return a.x < b.x+b.w && a.x+a.w > b.x && a.y < b.y+b.h && a.y+a.h > b.y;
+}
+
+let jumpConsumed = false;
+
+function update() {
+  if(gameState !== 'playing') return;
+
+  // Trail
+  player.trail.push({x: player.x + player.w/2, y: player.y + player.h/2});
+  if(player.trail.length > 12) player.trail.shift();
+
+  // Movement
+  if(keys['ArrowLeft']) player.vx -= 0.8;
+  if(keys['ArrowRight']) player.vx += 0.8;
+  player.vx *= FRICTION;
+  if(Math.abs(player.vx) < 0.05) player.vx = 0;
+
+  // Jump
+  if(jumpPressed && player.onGround && !jumpConsumed) {
+    player.vy = JUMP_FORCE;
+    player.rotSpeed = -8;
+    jumpConsumed = true;
+    spawnParticles(player.x + player.w/2, player.y + player.h, '#7b2fff', 6);
+  }
+  if(!jumpPressed) jumpConsumed = false;
+
+  // Hold jump boost
+  if(jumpHeld && !player.onGround && player.vy < 0) {
+    player.vy -= JUMP_HOLD_BOOST * 0.3;
+  }
+
+  // Gravity
+  player.vy += GRAVITY;
+  if(player.vy > MAX_FALL) player.vy = MAX_FALL;
+
+  // Move X
+  player.x += player.vx;
+
+  // Collision X
+  player.onGround = false;
+  for(const p of level.platforms) {
+    if(rectRect(player, p)) {
+      if(player.vx > 0) player.x = p.x - player.w;
+      if(player.vx < 0) player.x = p.x + p.w;
+      player.vx = 0;
+    }
+  }
+
+  // Move Y
+  player.y += player.vy;
+
+  // Collision Y
+  for(const p of level.platforms) {
+    if(rectRect(player, p)) {
+      if(player.vy > 0) {
+        player.y = p.y - player.h;
+        player.vy = 0;
+        player.onGround = true;
+      } else if(player.vy < 0) {
+        player.y = p.y + p.h;
+        player.vy = 0;
+      }
+    }
+  }
+
+  // Rotation
+  if(!player.onGround) {
+    player.rotation += player.rotSpeed * 0.15;
+  } else {
+    player.rotSpeed *= 0.7;
+    // Snap to nearest 90
+    const snap = Math.round(player.rotation / 90) * 90;
+    player.rotation += (snap - player.rotation) * 0.3;
+  }
+
+  // Clamp player X
+  if(player.x < 0) { player.x = 0; player.vx = 0; }
+
+  // Camera follow
+  camX += (player.x - W/3 - camX) * 0.1;
+  if(camX < 0) camX = 0;
+
+  // Death: fall off screen
+  if(player.y > H + 50) {
+    triggerDeath();
+    return;
+  }
+
+  // Spike collision
+  for(const s of level.spikes) {
+    const spikeBounds = {x: s.x+2, y: s.y - s.size + 2, w: s.size-4, h: s.size-2};
+    if(rectRect(player, spikeBounds)) {
+      triggerDeath();
+      return;
+    }
+  }
+
+  // Letter collection
+  for(const l of level.letters) {
+    if(l.collected) continue;
+    const lb = {x: l.x - 12, y: l.y - 12, w: 24, h: 24};
+    if(rectRect(player, lb)) {
+      l.collected = true;
+      collectedLetters.add(l.letter);
+      updateHUD();
+      spawnParticles(l.x, l.y, '#00ffcc', 16);
+    }
+  }
+
+  // End zone
+  if(rectRect(player, level.endZone) && collectedLetters.size === 7) {
+    gameState = 'win';
+    showOverlay('win');
+  }
+
+  // Update particles
+  for(let i = particles.length-1; i >= 0; i--) {
+    const p = particles[i];
+    p.x += p.vx; p.y += p.vy;
+    p.vy += 0.15;
+    p.life -= p.decay;
+    if(p.life <= 0) particles.splice(i,1);
+  }
+}
+
+function triggerDeath() {
+  spawnParticles(player.x + player.w/2, player.y + player.h/2, '#ff4466', 20);
+  gameState = 'dead';
+  setTimeout(() => {
+    resetPlayer();
+    collectedLetters.clear();
+    level = buildLevel();
+    camX = 0;
+    updateHUD();
+    gameState = 'playing';
+  }, 1000);
+}
+
+function updateHUD() {
+  for(const l of LETTERS_TARGET) {
+    const slot = document.getElementById('slot-' + l);
+    if(collectedLetters.has(l)) {
+      slot.classList.add('collected');
+    } else {
+      slot.classList.remove('collected');
+    }
+  }
+}
+
+// Background stars
+const stars = Array.from({length:80}, () => ({
+  x: Math.random() * 4000,
+  y: Math.random() * (H-60),
+  size: Math.random() * 2,
+  speed: 0.2 + Math.random() * 0.5,
+}));
+
+function drawBackground() {
+  // Gradient bg
+  const grad = ctx.createLinearGradient(0, 0, 0, H);
+  grad.addColorStop(0, '#0d0d2b');
+  grad.addColorStop(1, '#1a0a2e');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, W, H);
+
+  // Stars with parallax
+  ctx.fillStyle = '#ffffff';
+  for(const s of stars) {
+    const sx = ((s.x - camX * s.speed) % 4000 + 4000) % 4000;
+    if(sx < W) {
+      ctx.globalAlpha = 0.3 + s.speed * 0.4;
+      ctx.beginPath();
+      ctx.arc(sx, s.y, s.size, 0, Math.PI*2);
+      ctx.fill();
+    }
+  }
+  ctx.globalAlpha = 1;
+}
+
+function drawPlatforms() {
+  for(const p of level.platforms) {
+    const sx = p.x - camX;
+    if(sx + p.w < 0 || sx > W) continue;
+
+    if(p.isEnd) {
+      // End platform glow
+      ctx.shadowColor = '#00ff88';
+      ctx.shadowBlur = 15;
+      ctx.fillStyle = '#0a4a2a';
+    } else {
+      ctx.shadowColor = '#7b2fff';
+      ctx.shadowBlur = 5;
+      ctx.fillStyle = p.color;
+    }
+    ctx.fillRect(sx, p.y, p.w, p.h);
+
+    // Top edge highlight
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = p.isEnd ? '#00ff8844' : '#ffffff22';
+    ctx.fillRect(sx, p.y, p.w, 2);
+  }
+  ctx.shadowBlur = 0;
+}
+
+function drawSpikes() {
+  ctx.fillStyle = '#ff4466';
+  ctx.shadowColor = '#ff4466';
+  ctx.shadowBlur = 8;
+  for(const s of level.spikes) {
+    const sx = s.x - camX;
+    if(sx < -40 || sx > W) continue;
+    ctx.beginPath();
+    ctx.moveTo(sx + s.size/2, s.y - s.size);
+    ctx.lineTo(sx + s.size, s.y);
+    ctx.lineTo(sx, s.y);
+    ctx.closePath();
+    ctx.fill();
+  }
+  ctx.shadowBlur = 0;
+}
+
+function drawLetters() {
+  for(const l of level.letters) {
+    if(l.collected) continue;
+    const sx = l.x - camX;
+    if(sx < -40 || sx > W) continue;
+
+    const t = Date.now() / 600;
+    const bob = Math.sin(t + l.x) * 4;
+
+    // Glow ring
+    ctx.shadowColor = '#00ffcc';
+    ctx.shadowBlur = 20;
+    ctx.strokeStyle = '#00ffcc44';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.arc(sx, l.y + bob, 18, 0, Math.PI*2);
+    ctx.stroke();
+
+    // Letter
+    ctx.fillStyle = '#00ffcc';
+    ctx.shadowColor = '#00ffcc';
+    ctx.shadowBlur = 15;
+    ctx.font = 'bold 22px Orbitron, monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(l.letter, sx, l.y + bob);
+  }
+  ctx.shadowBlur = 0;
+}
+
+function drawEndZone() {
+  const ez = level.endZone;
+  const sx = ez.x - camX;
+  if(sx > W || sx + ez.w < 0) return;
+
+  const allCollected = collectedLetters.size === 7;
+  const t = Date.now() / 400;
+  ctx.save();
+  ctx.globalAlpha = 0.15 + Math.sin(t) * 0.08;
+  ctx.fillStyle = allCollected ? '#00ff88' : '#7b2fff';
+  ctx.fillRect(sx, ez.y, ez.w, ez.h);
+  ctx.restore();
+
+  ctx.strokeStyle = allCollected ? '#00ff88' : '#7b2fff';
+  ctx.lineWidth = 2;
+  ctx.shadowColor = allCollected ? '#00ff88' : '#7b2fff';
+  ctx.shadowBlur = 15;
+  ctx.strokeRect(sx, ez.y, ez.w, ez.h);
+
+  ctx.font = 'bold 11px Orbitron';
+  ctx.fillStyle = allCollected ? '#00ff88' : '#7b2fff';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(allCollected ? 'FINISH!' : 'FINISH', sx + ez.w/2, ez.y + ez.h/2);
+  ctx.shadowBlur = 0;
+}
+
+function drawTrail() {
+  if(!player.trail) return;
+  for(let i = 0; i < player.trail.length; i++) {
+    const t = player.trail[i];
+    const alpha = (i / player.trail.length) * 0.4;
+    const size = (i / player.trail.length) * 6;
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = '#7b2fff';
+    ctx.fillRect(t.x - camX - size/2, t.y - size/2, size, size);
+  }
+  ctx.globalAlpha = 1;
+}
+
+function drawPlayer() {
+  if(!player.trail) return;
+  if(gameState === 'dead') {
+    // Flash on death
+    if(Math.floor(Date.now() / 80) % 2 === 0) return;
+  }
+
+  const px = player.x - camX + player.w/2;
+  const py = player.y + player.h/2;
+
+  ctx.save();
+  ctx.translate(px, py);
+  ctx.rotate(player.rotation * Math.PI / 180);
+
+  // Outer glow
+  ctx.shadowColor = '#7b2fff';
+  ctx.shadowBlur = 20;
+
+  // Main cube
+  const hw = player.w/2;
+  const hh = player.h/2;
+
+  // Body gradient
+  const g = ctx.createLinearGradient(-hw, -hh, hw, hh);
+  g.addColorStop(0, '#a855f7');
+  g.addColorStop(1, '#6b21a8');
+  ctx.fillStyle = g;
+  ctx.fillRect(-hw, -hh, player.w, player.h);
+
+  // Inner pattern (GD style)
+  ctx.fillStyle = '#c084fc';
+  ctx.fillRect(-hw+4, -hh+4, player.w-8, player.h-8);
+
+  ctx.fillStyle = '#7b2fff';
+  ctx.fillRect(-hw+7, -hh+7, player.w-14, player.h-14);
+
+  // Edge highlights
+  ctx.fillStyle = '#e9d5ff';
+  ctx.fillRect(-hw, -hh, player.w, 2);
+  ctx.fillRect(-hw, -hh, 2, player.h);
+
+  // Shadow edges
+  ctx.fillStyle = '#3b0764';
+  ctx.fillRect(-hw, hh-2, player.w, 2);
+  ctx.fillRect(hw-2, -hh, 2, player.h);
+
+  ctx.restore();
+  ctx.shadowBlur = 0;
+}
+
+function drawParticles() {
+  for(const p of particles) {
+    ctx.globalAlpha = p.life;
+    ctx.fillStyle = p.color;
+    ctx.shadowColor = p.color;
+    ctx.shadowBlur = 6;
+    ctx.fillRect(p.x - camX - p.size/2, p.y - p.size/2, p.size, p.size);
+  }
+  ctx.globalAlpha = 1;
+  ctx.shadowBlur = 0;
+}
+
+function drawProgressBar() {
+  if(gameState === 'menu') return;
+  const levelWidth = 3260;
+  const barW = W - 40;
+  const progress = Math.min((player.x + camX) / levelWidth, 1);
+  
+  ctx.fillStyle = '#ffffff11';
+  ctx.fillRect(20, 8, barW, 4);
+  ctx.fillStyle = '#7b2fff';
+  ctx.fillRect(20, 8, barW * progress, 4);
+
+  // Mini cube on bar
+  ctx.fillStyle = '#a855f7';
+  ctx.fillRect(20 + barW * progress - 3, 5, 6, 10);
+}
+
+function draw() {
+  ctx.clearRect(0, 0, W, H);
+  drawBackground();
+  drawPlatforms();
+  drawSpikes();
+  drawEndZone();
+  drawLetters();
+  drawTrail();
+  drawPlayer();
+  drawParticles();
+  drawProgressBar();
+}
+
+function loop() {
+  update();
+  draw();
+  requestAnimationFrame(loop);
+}
+
+function showOverlay(type) {
+  const overlay = document.getElementById('overlay');
+  overlay.innerHTML = '';
+  overlay.style.display = 'flex';
+
+  if(type === 'win') {
+    const h = document.createElement('h2');
+    h.textContent = '✨ YOU WIN! ✨';
+    h.style.fontSize = '2.2rem';
+    overlay.appendChild(h);
+
+    const p = document.createElement('p');
+    p.textContent = 'ALL LETTERS COLLECTED\nG · A · B · R · I · E · L';
+    p.style.whiteSpace = 'pre';
+    overlay.appendChild(p);
+
+    const btn = document.createElement('button');
+    btn.textContent = 'PLAY AGAIN';
+    btn.onclick = startGame;
+    overlay.appendChild(btn);
+  }
+}
+
+function startGame() {
+  const overlay = document.getElementById('overlay');
+  overlay.style.display = 'none';
+  collectedLetters.clear();
+  level = buildLevel();
+  camX = 0;
+  particles = [];
+  resetPlayer();
+  updateHUD();
+  gameState = 'playing';
+}
+
+document.getElementById('startBtn').onclick = startGame;
+
+loop();
+</script>
+</body>
+</html>
